@@ -47,6 +47,7 @@ defmodule Sigma.BitcoinAuth do
          {:ok, signed_at, _} <- DateTime.from_iso8601(timestamp),
          true <- abs(DateTime.diff(now, signed_at)) <= max_skew || {:error, :stale},
          {:ok, key} <- PubKey.from_binary(pubkey, encoding: :hex),
+         true <- signature_in_range?(signature),
          true <- Message.verify(signature, message(request_path, timestamp, body), key) do
       {:ok, pubkey}
     else
@@ -54,6 +55,29 @@ defmodule Sigma.BitcoinAuth do
       _ -> {:error, :invalid}
     end
   end
+
+  # curvy 0.3.1, from Hex, accepts a signature of zeros as valid for any message and
+  # key. Refuse any signature whose r or s is outside 1..n-1, or that is neither a
+  # 65-byte compact nor a DER signature, whichever curvy is installed.
+  @curve_order 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+  defp signature_in_range?(signature_base64) do
+    with {:ok, signature} <- Base.decode64(signature_base64),
+         {r, s} <- signature_scalars(signature) do
+      Enum.all?([r, s], &(&1 > 0 and &1 < @curve_order))
+    else
+      _ -> false
+    end
+  end
+
+  defp signature_scalars(<<header, r::256, s::256>>) when header in 27..34, do: {r, s}
+
+  defp signature_scalars(
+         <<0x30, _len, 0x02, rlen, r::binary-size(rlen), 0x02, slen, s::binary-size(slen)>>
+       ),
+       do: {:binary.decode_unsigned(r), :binary.decode_unsigned(s)}
+
+  defp signature_scalars(_signature), do: :error
 
   @doc """
   The compressed public key, hex, for a WIF. This is what Sigma calls the
