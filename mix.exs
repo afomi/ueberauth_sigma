@@ -30,6 +30,9 @@ defmodule UeberauthSigma.MixProject do
       {:req, "~> 0.5"},
       {:jose, "~> 1.11"},
       {:bsv, "~> 2.1"},
+      # Hex curvy 0.3.1 accepts invalid signatures; vendor/curvy is the patched 0.3.2.
+      # Dev and test only: an app using this library must add its own override.
+      {:curvy, path: "vendor/curvy", override: true, only: [:dev, :test]},
       # Base58Check, used directly to decode the member WIF for either network.
       {:basefiftyeight, "~> 0.1"},
       {:plug, "~> 1.14"},
